@@ -60,7 +60,11 @@ Only when the user asked for error handling:
 - MQ input flows that must not lose messages use `Transaction mode` `Yes`, not `Automatic` or `No`.
 - A Compute node `Transaction` property is `Commit` only when the user asked for database work to survive a flow rollback.
 - Every catch path in an HTTP flow ends in an HTTP Reply node with an explicit status code and does not expose internal error details. The status is set in `OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode`, or in `HTTPReplyHeader` created before any body folder (`BIP6062W`).
-- Every handled error is logged with flow name, failing node, error number, root cause text and a correlation id.
+- Catch paths use the common error handler subflow: an existing `CommonErrorHandling` library is reused, not duplicated.
+- The error reference is created before logging, and the same reference appears in the log, the reply and any error message.
+- Every handled error is logged with `LOG EVENT` (or a Log node) with the reference, flow name, failing node, error number and root cause text.
+- No Trace node is used as the error log. A Trace node added for diagnosis is flagged for removal before production.
+- Client error messages are meaningful and safe: 400 with a client-safe text for validation and parse errors, 500 with a generic text otherwise.
 
 ### Simplicity
 - The flow topology is the minimum required to satisfy the request. Do not add Compute nodes, ESQL files, or transformation logic unless the user explicitly asked for transformation. A direct wire from Input to Reply is correct for a pass-through or echo pattern.

@@ -7,7 +7,7 @@ description: Use when the user wants to add, fix or review error handling in IBM
 
 ## Purpose
 - Use this skill when the user asks to add, fix or review error handling, exception handling, retries, backout, poison message handling or error logging in ACE artifacts.
-- Also use it when the user asks for production-ready flows. For a new flow, start with the minimum strategy: one catch handler for each input node, plus MQ backout settings or an HTTP error reply. Do not add Try Catch nodes, Throw nodes or extra `failure` wiring unless the user asks for them.
+- Also use it when the user asks for production-ready flows. For a new flow, start with the minimum strategy: wire each input node's `catch` terminal to the common error handler subflow, plus MQ backout settings or an HTTP error reply. Do not add Try Catch nodes or extra `failure` wiring unless the user asks for them.
 - Without such a request, do not use this skill. The guardrails in [`skills/shared/message-flow-rules.md`](../shared/message-flow-rules.md) still apply.
 
 ## When not to use this skill
@@ -22,6 +22,7 @@ description: Use when the user wants to add, fix or review error handling in IBM
 ## Critical rules
 - [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md) is the single source of runtime facts. Do not contradict it, especially that a wired `catch` flow commits the transaction unless it throws.
 - Every catch flow must either handle the error (log, deliver, commit) or rethrow it (log, throw, roll back). State which one in the response.
+- Every catch path uses the common error handler defined in [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md#common-error-handler). Reuse an existing `CommonErrorHandling` library; create it only if none exists. Never use a Trace node as the error log.
 - Never generate empty ESQL handlers or Java `catch` blocks that swallow exceptions.
 - For MQ input flows, ask for or state the `BOTHRESH` and `BOQNAME` values of the input queue.
 - For HTTP input flows, every catch path must end in an HTTP Reply node with an explicit status code and must not expose internal error details.
@@ -34,5 +35,5 @@ description: Use when the user wants to add, fix or review error handling in IBM
   1. Where errors are caught: `catch` or `failure` terminals, Try Catch nodes, ESQL handlers.
   2. The transaction outcome of each catch flow: handle and commit, or rethrow and roll back.
   3. Where failed messages go: HTTP status code, error queue, backout queue or dead-letter queue.
-  4. What is logged: the fields from the logging rules in [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md).
+  4. What is logged and where: the error record fields, the `LOG EVENT` destination and the reference the client receives.
 - State every assumption the user must configure, such as `BOTHRESH`, `BOQNAME` and transaction modes.

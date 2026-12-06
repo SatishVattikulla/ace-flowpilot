@@ -25,7 +25,7 @@ Source: [Handling errors in message flows](https://www.ibm.com/docs/en/app-conne
 
 ## Flow design rules
 - Every input node must have a deliberate error strategy. Wire its `catch` terminal to an error handler, or state in the response why the node default is acceptable.
-- Prefer **one consistent error handler** (a subflow reused by every flow in the application) over wiring every node's `failure` terminal individually.
+- Use **one common error handler** for every flow, as defined in [Common error handler](#common-error-handler), instead of building logging and error replies separately in each flow or wiring every node's `failure` terminal individually.
 - Use a Try Catch node around a sequence of nodes that needs local recovery, such as a backend call that should return a fallback reply instead of failing the whole flow.
 - Wire a node's `failure` terminal only when that node needs specific handling.
 - Input nodes use `Parse timing` `On Demand` by default, which delays parsing of the message body. A malformed body is then usually detected by the first node that reads it, not by the input node, and it reaches the nearest catch. If unparseable messages must be diverted at the input node, set `Parse timing` to `Complete` (or validate the message) and state this in the response.
@@ -60,7 +60,7 @@ Source: [MQInput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=node
 - Therefore every catch path in an HTTP flow must end in an HTTP Reply node (`ComIbmWSReply.msgnode`) with an explicit status code and a JSON error body.
 - Set the status code in `OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode`, for example 500 for a server error or 400 for a validation error. It overrides any status code in the reply headers, and the Compute node `Compute mode` must include LocalEnvironment.
 - If you set `X-Original-HTTP-Status-Code` in `HTTPReplyHeader` instead, create that header before any body folder, as defined in [`skills/ace-esql/SKILL.md`](../ace-esql/SKILL.md). A body folder created first causes `BIP6062W`.
-- Do not return ExceptionList text, stack details or internal host names to the client. Return a short message and a correlation id, and log the details.
+- Do not return ExceptionList text, stack details or internal host names to the client. Return a short message and the error reference, and log the details, as defined in [Common error handler](#common-error-handler).
 
 Source: [HTTPInput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-httpinput-node), [HTTPReply node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-httpreply-node)
 
@@ -146,14 +146,36 @@ Source: [Exception list tree](https://www.ibm.com/docs/en/app-connect/13.0.x?top
 
 Source: [JavaCompute node exception handling](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=java-javacompute-node-exception-handling), [Accessing the ExceptionList tree using Java](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=node-accessing-exceptionlist-tree-using-java)
 
-## Logging the error
-- Every handled error must produce one log or error record containing at least: flow name (`MessageFlowLabel`), failing node (`Label`), error `Number`, root cause text with inserts, a correlation id (for example `MQMD.MsgId` or a business key carried in Environment) and a timestamp.
-- Do not log full payloads that may contain personal or confidential data unless the user asks for it.
-- Keep the original message unchanged on the error queue, or reference it by its correlation id, so it can be replayed after the fix.
-- A Trace node with the pattern `${ExceptionList}` is useful while developing. IBM advises removing Trace nodes or switching them off (destination `None`) once the flow is tested.
-- For diagnosis, the integration server exception log can be enabled in the `ExceptionLog` settings of `server.conf.yaml`. It records exceptions even when a flow handles them, in a rolling set of 4 files that overwrite the oldest data. Use it as a temporary diagnostic aid, not as the flow's error log.
+## Common error handler
+Every catch path uses one reusable error handler, so all flows log and report errors the same way.
 
-Source: [Trace node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-trace-node), [Enabling the exception log](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=flows-enabling-exception-log), [Viewing the exception log](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=logs-viewing-exception-log)
+- **Reuse first.** If the workspace already has a `CommonErrorHandling` shared library with a `CommonErrorHandler.subflow`, reference it and do not create another one.
+- **Otherwise create it once:**
+  - Put it in a shared library project named `CommonErrorHandling` when more than one application will use it. Otherwise put it inside the application. Even for a single flow, the catch path goes to this subflow, never to a one-off Compute node.
+  - Place the subflow in a named broker schema, for example `common/error`, never in the default schema. A subflow in a shared library must not be in the default schema.
+  - Add the library reference to the application's `.project` and `application.descriptor` as defined in [`skills/shared/ace-projects.md`](ace-projects.md).
+  - A shared library must be deployed with or before the applications that reference it, so tell the user to include it in the same BAR file.
+- **What the subflow does, in this order:**
+  1. **Creates the error reference first.** Use a business key carried in Environment if there is one, otherwise `UUIDASCHAR`. The log, the reply and any error message must all carry this same reference.
+  2. **Builds the error record** in `Environment.Error`: the reference, flow name (the `MessageFlowLabel` broker property, never a hardcoded name, because the subflow is shared), failing node (`Label`), error `Number`, root cause text with inserts (read as described in the ExceptionList section), a timestamp and a `retryable` flag (see the MQ rules).
+  3. **Logs the record** with `LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(...)`, which writes to the integration server's event log, where operations and monitoring tools collect it. Put the reference in the first insert. The supplied messages 2951 to 2999 cater for up to ten inserts. A Log node (activity log) can be added when the user asks for it.
+  4. **Builds a safe, meaningful client message:**
+     - For a business or validation error, the code that raises it sets `Environment.Error.clientMessage` to a client-safe text before `THROW USER EXCEPTION`. Environment survives the exception, so the handler uses that text and status 400.
+     - For a `ParserException` (detect it while walking the ExceptionList with `FIELDNAME(ex) = 'ParserException'`), use "The request body is not valid" and status 400.
+     - Validate numeric input before using it: `CAST(FIELDVALUE(x) AS DECIMAL DEFAULT NULL)`, and raise a validation error when the result is NULL, so a value such as "abc" returns 400, not 500.
+     - The Compute node in the subflow sets `OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode`, so it must have `computeMode="destinationAndMessage"`. Without it the status code is ignored and the client receives 200.
+     - For anything else, use a generic message and status 500.
+     - Never return ExceptionList text, node names, file paths or host names.
+  5. **Ends at its Output terminal.** The parent flow decides the outcome:
+     - HTTP: wire it to an HTTP Reply node that returns the status code and a JSON body with `status`, `errorCode`, `message` and `reference`.
+     - MQ, non-retryable: wire it to the error queue MQ Output node, then commit. Use the error queue the user names; otherwise state an assumed name such as `<input queue>.ERROR`. Never put errors on the business output queue.
+     - MQ, retryable: wire it to a Throw node, so the transaction rolls back and backout applies.
+- **Optional central sink.** If the user names one, also send the error record to an error queue, a topic or a central error service. Do not invent a destination.
+- Do not log full payloads that may contain personal or confidential data unless the user asks for it. Keep the original message unchanged on the error queue, or reference it by the error reference, so it can be replayed after the fix.
+- **Never use a Trace node or Trace file as the error log.** IBM advises removing Trace nodes or switching them off (destination `None`) once the flow is tested. Use a Trace node only when the user asks for a temporary diagnostic aid, and say it must be removed before production.
+- For diagnosis only, the integration server exception log can be enabled in the `ExceptionLog` settings of `server.conf.yaml`. It is a rolling set of 4 files that overwrite the oldest data, so it is not the flow's error log.
+
+Source: [LOG statement](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=statements-log-statement), [Shared libraries](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=libraries-shared), [Log node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-log-node), [Trace node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-trace-node), [Enabling the exception log](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=flows-enabling-exception-log)
 
 ## Related files
 - [`skills/ace-error-handling/SKILL.md`](../ace-error-handling/SKILL.md)
