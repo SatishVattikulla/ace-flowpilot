@@ -1,0 +1,20 @@
+
+
+CREATE COMPUTE MODULE ExampleXML_Compute
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		SET OutputRoot.Properties = InputRoot.Properties;
+		CREATE LASTCHILD OF OutputRoot DOMAIN('XMLNSC');		
+		SET OutputRoot.XMLNSC.Message.ExampleBinaryField = X'68656C6C6F';
+		SET OutputRoot.XMLNSC.Message.ExampleBooleanField = TRUE;			
+		SET OutputRoot.XMLNSC.Message.ExampleCharacterField = 'hello';
+		DECLARE myTimestamp TIMESTAMP '2026-11-30 16:28:27.499001';
+		SET OutputRoot.XMLNSC.Message.ExampleDatetimeField = myTimestamp;
+		DECLARE myDecimal DECIMAL 0.1234;		
+		SET OutputRoot.XMLNSC.Message.ExampleDecimalField = myDecimal;
+		DECLARE myFloat FLOAT 3.14159;
+		SET OutputRoot.XMLNSC.Message.ExampleFloatField = myFloat;
+		SET OutputRoot.XMLNSC.Message.ExampleIntegerField = 123;
+		RETURN TRUE;
+	END;
+END MODULE;
