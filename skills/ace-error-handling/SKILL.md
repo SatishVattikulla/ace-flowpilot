@@ -24,7 +24,11 @@ description: Use when the user wants to add, fix or review error handling in IBM
 - Every catch flow must either handle the error (log, deliver, commit) or rethrow it (log, throw, roll back). State which one in the response.
 - Every catch path uses the common error handler defined in [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md#common-error-handler). Reuse an existing `CommonErrorHandling` library; create it only if none exists. Never use a Trace node as the error log.
 - Never generate empty ESQL handlers or Java `catch` blocks that swallow exceptions.
-- For MQ input flows, ask for or state the `BOTHRESH` and `BOQNAME` values of the input queue.
+- The common error handler must work for every input type. It builds an HTTP reply only for HTTP input. Before reusing an existing handler, check that it does this, and update it if it does not.
+- For MQ flows:
+  - Create an MQSC script that defines every queue the flow uses, with `BOTHRESH` and `BOQNAME` on the input queue, as defined in [MQ queue definitions](../shared/error-handling-rules.md#mq-queue-definitions).
+  - Use the exact MQ node property names and values in [MQ node properties](../shared/error-handling-rules.md#mq-node-properties). Connect with `destinationQueueManagerName`, not `queueManagerName`.
+  - Put the original message unchanged on the error queue, with the reference and reason in MQRFH2 `usr` properties, as defined in [MQ error queue message](../shared/error-handling-rules.md#mq-error-queue-message).
 - For HTTP input flows, every catch path must end in an HTTP Reply node with an explicit status code and must not expose internal error details.
 - User message numbers are 2951 to 2999 for ESQL `THROW` and 3001 to 3049 for the Throw node. Do not invent message catalogs, other message numbers, node properties or terminal names.
 - Use [`skills/ace-message-flow/SKILL.md`](../ace-message-flow/SKILL.md) or [`skills/ace-subflow/SKILL.md`](../ace-subflow/SKILL.md) for the `.msgflow` or `.subflow` structure, and [`skills/ace-esql/SKILL.md`](../ace-esql/SKILL.md) or [`skills/ace-java-compute/SKILL.md`](../ace-java-compute/SKILL.md) for the code.
@@ -37,3 +41,4 @@ description: Use when the user wants to add, fix or review error handling in IBM
   3. Where failed messages go: HTTP status code, error queue, backout queue or dead-letter queue.
   4. What is logged and where: the error record fields, the `LOG EVENT` destination and the reference the client receives.
 - State every assumption the user must configure, such as `BOTHRESH`, `BOQNAME` and transaction modes.
+- For MQ flows, give the MQSC script path and the `runmqsc` command to run before the first deployment.

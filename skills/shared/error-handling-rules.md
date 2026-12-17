@@ -39,7 +39,7 @@ Source: [Handling errors in message flows](https://www.ibm.com/docs/en/app-conne
 ## MQ input flows: retries, backout and poison messages
 - The MQ Input node `Transaction mode` values are `Automatic`, `Yes` (default) and `No`. Keep `Yes` when a message must not be lost.
 - With `Automatic`, only persistent messages are received under sync point. Non-persistent messages (and every message with `No`) are received outside sync point, so a rollback cannot return them to the queue and backout processing does not apply. Do not use `Automatic` or `No` for business-critical messages unless the user accepts that risk.
-- Retries are controlled by the input queue attributes `BOTHRESH` (backout threshold) and `BOQNAME` (backout queue). The MQ Input node has no retry count property. Ask the user for both values, or state the assumption.
+- Retries are controlled by the input queue attributes `BOTHRESH` (backout threshold) and `BOQNAME` (backout queue). The MQ Input node has no retry count property. Ask the user for both values, or state the assumption, and define them in the MQSC script described in [MQ queue definitions](#mq-queue-definitions).
 - When a transactional flow rolls back, the message returns to the input queue and is retried until it succeeds or the backout threshold is reached. MQ tracks the number of backouts in `MQMD.BackoutCount`, and increments it only for a message that was received under sync point and then rolled back. When the threshold is reached:
   1. If the MQ Input node `failure` terminal is wired, the message is propagated there.
   2. Otherwise it is put to the `BOQNAME` queue, if defined.
@@ -50,6 +50,24 @@ Source: [Handling errors in message flows](https://www.ibm.com/docs/en/app-conne
 - Always define `BOQNAME` (or wire the MQ Input `failure` terminal to an error queue) so a poison message cannot block the queue.
 - Separate retryable errors from non-retryable ones. Retry transient errors, such as a database or backend that is unavailable, by rethrowing so MQ backout applies. Handle non-retryable errors, such as a validation or parse failure, the first time: log them, put the message to the error queue and let the transaction commit, because a retry cannot fix them. When the catch flow cannot tell which kind it has, rethrow.
 - To keep an error record even when the flow rolls back, set the error queue MQ Output node `Transaction mode` to `No`. A `No` put is committed immediately. Verify this on a test queue, because it changes delivery guarantees.
+
+### MQ node properties
+Use these exact property names and values in the `.msgflow` file. A wrong name or value stops the flow from starting.
+- Connect to the queue manager with `destinationQueueManagerName` on both MQ Input and MQ Output nodes. For a local queue manager, keep `connection="SERVER"` (the default).
+- `queueManagerName` on an MQ Output node is not the connection. It names the queue manager that owns a remote target queue. Leave it empty for a local queue. Setting it instead of `destinationQueueManagerName` makes the node look for an MQEndpoint policy named `Default`, and the flow does not start (`BIP1361E`).
+- MQ Output `persistenceMode` values are `automatic` (default), `yes`, `no` and `asQdef`. Use `yes` for a message that must not be lost. Any other value, such as `Persistent`, stops the flow (`BIP2211E`).
+- `transactionMode` values are `automatic`, `yes` and `no`. The default is `yes` on MQ Input and `automatic` on MQ Output.
+- Property values in the `.msgflow` file are lower case, even where the Toolkit shows them capitalized.
+
+### MQ queue definitions
+- Every MQ flow includes an MQSC script in the application project, named `mqsc/<application name>.mqsc`. It defines every queue that any node in the flow reads or writes: input, output, error and backout queues. The queue names must match the node properties exactly.
+- Define the input queue with `BOTHRESH` and `BOQNAME`. Use the values the user gives. Otherwise use `BOTHRESH(2)` and `BOQNAME('<input queue>.BACKOUT')`, and state the assumption.
+- In the response, give the script path and tell the user to run it with `runmqsc <queue manager> < <script>` before the first deployment. A flow that writes to a queue that does not exist rolls back, and the message ends up on the backout or dead-letter queue.
+
+### MQ error queue message
+- The message put to the error queue is the **original message, unchanged**, so it can be fixed and replayed. Never replace the body with an error JSON.
+- Put the error details in message properties, in the MQRFH2 `usr` folder: at least `errorReference`, `errorCode` and `errorReason`. `errorReason` says what is wrong with the message in plain words: for a validation or parse error, use the same client-safe text an HTTP reply would use, such as "parcels must be a positive whole number."; otherwise use the root cause text. Never use a generic text such as "User generated exception". If the message has no MQRFH2 header, create it after the MQMD with `CREATE NEXTSIBLING OF OutputRoot.MQMD DOMAIN 'MQRFH2';`.
+- Never add HTTP headers or an HTTP status code to an MQ message.
 
 Source: [MQInput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-mqinput-node), [MQOutput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-mqoutput-node), [Handling MQInput node errors](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=flows-handling-mqinput-node-errors)
 
@@ -150,6 +168,7 @@ Source: [JavaCompute node exception handling](https://www.ibm.com/docs/en/app-co
 Every catch path uses one reusable error handler, so all flows log and report errors the same way.
 
 - **Reuse first.** If the workspace already has a `CommonErrorHandling` shared library with a `CommonErrorHandler.subflow`, reference it and do not create another one.
+- **Check before you reuse.** Read the existing handler's ESQL. It must support the new flow's input type, as step 4 describes. If it always builds an HTTP reply, for example because it was created for an HTTP flow, update the shared handler so it branches on the input type. Keep its HTTP behaviour unchanged, and do not create a second handler.
 - **Otherwise create it once:**
   - Put it in a shared library project named `CommonErrorHandling` when more than one application will use it. Otherwise put it inside the application. Even for a single flow, the catch path goes to this subflow, never to a one-off Compute node.
   - Place the subflow in a named broker schema, for example `common/error`, never in the default schema. A subflow in a shared library must not be in the default schema.
@@ -159,7 +178,11 @@ Every catch path uses one reusable error handler, so all flows log and report er
   1. **Creates the error reference first.** Use a business key carried in Environment if there is one, otherwise `UUIDASCHAR`. The log, the reply and any error message must all carry this same reference.
   2. **Builds the error record** in `Environment.Error`: the reference, flow name (the `MessageFlowLabel` broker property, never a hardcoded name, because the subflow is shared), failing node (`Label`), error `Number`, root cause text with inserts (read as described in the ExceptionList section), a timestamp and a `retryable` flag (see the MQ rules).
   3. **Logs the record** with `LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(...)`, which writes to the integration server's event log, where operations and monitoring tools collect it. Put the reference in the first insert. The supplied messages 2951 to 2999 cater for up to ten inserts. A Log node (activity log) can be added when the user asks for it.
-  4. **Builds a safe, meaningful client message:**
+  4. **Builds the output for the input type.** The handler must work for every input node, so it must not assume HTTP. Check `EXISTS(InputRoot.HTTPInputHeader[])`:
+     - **HTTP input:** build the client reply, as described in the points below.
+     - **Any other input, such as MQ:** do not build a reply. Copy the original message unchanged with `SET OutputRoot = InputRoot;` and add the error details as message properties, as defined in [MQ error queue message](#mq-error-queue-message). Do not set a status code or HTTP headers.
+
+     **The HTTP client reply** is a safe, meaningful message:
      - For a business or validation error, the code that raises it sets `Environment.Error.clientMessage` to a client-safe text before `THROW USER EXCEPTION`. Environment survives the exception, so the handler uses that text and status 400.
      - For a `ParserException` (detect it while walking the ExceptionList with `FIELDNAME(ex) = 'ParserException'`), use "The request body is not valid" and status 400.
      - Validate numeric input before using it: `CAST(FIELDVALUE(x) AS DECIMAL DEFAULT NULL)`, and raise a validation error when the result is NULL, so a value such as "abc" returns 400, not 500.
@@ -168,10 +191,10 @@ Every catch path uses one reusable error handler, so all flows log and report er
      - Never return ExceptionList text, node names, file paths or host names.
   5. **Ends at its Output terminal.** The parent flow decides the outcome:
      - HTTP: wire it to an HTTP Reply node that returns the status code and a JSON body with `status`, `errorCode`, `message` and `reference`.
-     - MQ, non-retryable: wire it to the error queue MQ Output node, then commit. Use the error queue the user names; otherwise state an assumed name such as `<input queue>.ERROR`. Never put errors on the business output queue.
+     - MQ, non-retryable: wire it to the error queue MQ Output node, then commit. Use the error queue the user names; otherwise state an assumed name such as `<input queue>.ERROR`, and define it in the MQSC script described in [MQ queue definitions](#mq-queue-definitions). Never put errors on the business output queue.
      - MQ, retryable: wire it to a Throw node, so the transaction rolls back and backout applies.
 - **Optional central sink.** If the user names one, also send the error record to an error queue, a topic or a central error service. Do not invent a destination.
-- Do not log full payloads that may contain personal or confidential data unless the user asks for it. Keep the original message unchanged on the error queue, or reference it by the error reference, so it can be replayed after the fix.
+- Do not log full payloads that may contain personal or confidential data unless the user asks for it. For MQ, put the original message unchanged on the error queue, as defined in [MQ error queue message](#mq-error-queue-message), so it can be replayed after the fix.
 - **Never use a Trace node or Trace file as the error log.** IBM advises removing Trace nodes or switching them off (destination `None`) once the flow is tested. Use a Trace node only when the user asks for a temporary diagnostic aid, and say it must be removed before production.
 - For diagnosis only, the integration server exception log can be enabled in the `ExceptionLog` settings of `server.conf.yaml`. It is a rolling set of 4 files that overwrite the oldest data, so it is not the flow's error log.
 
