@@ -16,8 +16,9 @@ description: Use when the user wants to add, fix or review error handling in IBM
 ## Required reading order
 1. [`skills/shared/skill-composition.md`](../shared/skill-composition.md)
 2. [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md)
-3. [`skills/shared/node-types.md`](../shared/node-types.md)
-4. [`skills/shared/review-checklist.md`](../shared/review-checklist.md)
+3. Only the input-specific file for each input node type in the flow: [`error-handling-mq.md`](../shared/error-handling-mq.md) for MQ Input, [`error-handling-file.md`](../shared/error-handling-file.md) for File Input, [`error-handling-http.md`](../shared/error-handling-http.md) for HTTP Input. Do not read the others.
+4. [`skills/shared/node-types.md`](../shared/node-types.md)
+5. [`skills/shared/review-checklist.md`](../shared/review-checklist.md)
 
 ## Critical rules
 - [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md) is the single source of runtime facts. Do not contradict it, especially that a wired `catch` flow commits the transaction unless it throws.
@@ -25,16 +26,8 @@ description: Use when the user wants to add, fix or review error handling in IBM
 - Every catch path uses the common error handler defined in [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md#common-error-handler). Reuse an existing `CommonErrorHandling` library; create it only if none exists. Never use a Trace node as the error log.
 - Never generate empty ESQL handlers or Java `catch` blocks that swallow exceptions.
 - The common error handler must work for every input type. It builds an HTTP reply only for HTTP input. Before reusing an existing handler, check that it does this, and update it if it does not.
-- For MQ flows:
-  - Create an MQSC script that defines every queue the flow uses, with `BOTHRESH` and `BOQNAME` on the input queue, as defined in [MQ queue definitions](../shared/error-handling-rules.md#mq-queue-definitions).
-  - Use the exact MQ node property names and values in [MQ node properties](../shared/error-handling-rules.md#mq-node-properties). Connect with `destinationQueueManagerName`, not `queueManagerName`.
-  - When a Compute node builds a new body for MQ output, copy `Properties` and `MQMD` from the input first, as defined in [MQ output message headers](../shared/error-handling-rules.md#mq-output-message-headers).
-  - Put the original message unchanged on the error queue, with the reference and reason in MQRFH2 `usr` properties, as defined in [MQ error queue message](../shared/error-handling-rules.md#mq-error-queue-message).
-- For File flows:
-  - Use the exact File node property values in [File node properties](../shared/error-handling-rules.md#file-node-properties). File Input `failedFileAction` is `moveToBackout`, `delete` or `moveToBackoutWithTimestamp`.
-  - Write the original file unchanged to an error directory, named `<reference>_<original file name>`, as defined in [File error output](../shared/error-handling-rules.md#file-error-output).
+- Apply the input-specific rules for every input node in the flow, including its node property values and its review checklist. They cover the MQ queue script, backout, error queue and output headers, the File error directory, and the HTTP reply.
 - The common error handler copies the LocalEnvironment as well as the message for non-HTTP input, and uses the error code `INVALID_FORMAT` for parse errors in any format.
-- For HTTP input flows, every catch path must end in an HTTP Reply node with an explicit status code and must not expose internal error details.
 - User message numbers are 2951 to 2999 for ESQL `THROW` and 3001 to 3049 for the Throw node. Do not invent message catalogs, other message numbers, node properties or terminal names.
 - Use [`skills/ace-message-flow/SKILL.md`](../ace-message-flow/SKILL.md) or [`skills/ace-subflow/SKILL.md`](../ace-subflow/SKILL.md) for the `.msgflow` or `.subflow` structure, and [`skills/ace-esql/SKILL.md`](../ace-esql/SKILL.md) or [`skills/ace-java-compute/SKILL.md`](../ace-java-compute/SKILL.md) for the code.
 

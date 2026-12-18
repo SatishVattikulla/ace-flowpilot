@@ -52,26 +52,7 @@ Always:
 - No `catch` or `failure` path that ends silently. A path that was added logs the error and then rethrows or delivers it.
 - Transaction and error-related node properties keep their defaults unless the user asked to change them.
 
-Only when the user asked for error handling:
-- Every input node has a deliberate error strategy: its `catch` terminal is wired to an error handler, or the response states why the node default is acceptable.
-- Every catch flow either handles the error (log, deliver, commit) or rethrows it (log, throw, roll back).
-- `THROW USER EXCEPTION` uses `SEVERITY 3` and a message number in the user range 2951 to 2999 unless the user provided a custom catalog. A Throw node uses a message number in the range 3001 to 3049.
-- MQ input flows state the `BOTHRESH` and `BOQNAME` assumptions, or wire the MQ Input `failure` terminal, so a poison message cannot block the queue.
-- MQ flows include an MQSC script that defines every queue named in the flow (input, output, error, backout), with `BOTHRESH` and `BOQNAME` on the input queue.
-- MQ nodes connect with `destinationQueueManagerName`, and every MQ property uses a valid lower-case value, for example `persistenceMode` is `automatic`, `yes`, `no` or `asQdef`.
-- The MQ error queue receives the original message unchanged, with `errorReference`, `errorCode` and `errorReason` in MQRFH2 `usr` properties, and no HTTP headers. `errorReason` states the actual problem, such as the validation message, not a generic text.
-- A Compute node that builds a new body for MQ output copies `Properties` and `MQMD` from the input first, so the output keeps the `MQSTR` format and JMS receivers get a `TextMessage`.
-- For non-HTTP input, the common error handler copies both the message and the LocalEnvironment, and parse errors use `INVALID_FORMAT`, not a format-specific code such as `INVALID_JSON`.
-- File flows: every File node property uses a valid value (File Input `failedFileAction` is never `noAction`), and failed files reach the error directory unchanged, named `<reference>_<original file name>`.
-- The common error handler builds an HTTP reply only for HTTP input, so it can be reused by MQ, File and other flows.
-- MQ input flows that must not lose messages use `Transaction mode` `Yes`, not `Automatic` or `No`.
-- A Compute node `Transaction` property is `Commit` only when the user asked for database work to survive a flow rollback.
-- Every catch path in an HTTP flow ends in an HTTP Reply node with an explicit status code and does not expose internal error details. The status is set in `OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode`, or in `HTTPReplyHeader` created before any body folder (`BIP6062W`).
-- Catch paths use the common error handler subflow: an existing `CommonErrorHandling` library is reused, not duplicated.
-- The error reference is created before logging, and the same reference appears in the log, the reply and any error message.
-- Every handled error is logged with `LOG EVENT` (or a Log node) with the reference, flow name, failing node, error number and root cause text.
-- No Trace node is used as the error log. A Trace node added for diagnosis is flagged for removal before production.
-- Client error messages are meaningful and safe: 400 with a client-safe text for validation and parse errors, 500 with a generic text otherwise.
+When the user asked for error handling, also apply the review checklist at the end of [`skills/shared/error-handling-rules.md`](error-handling-rules.md) and of the input-specific file for each input node in the flow.
 
 ### Simplicity
 - The flow topology is the minimum required to satisfy the request. Do not add Compute nodes, ESQL files, or transformation logic unless the user explicitly asked for transformation. A direct wire from Input to Reply is correct for a pass-through or echo pattern.
