@@ -37,6 +37,6 @@ description: Use when the user wants to add, fix or review error handling in IBM
   1. Where errors are caught: `catch` or `failure` terminals, Try Catch nodes, ESQL handlers.
   2. The transaction outcome of each catch flow: handle and commit, or rethrow and roll back.
   3. Where failed messages go: HTTP status code, error queue, backout queue or dead-letter queue.
-  4. What is logged and where: the error record fields, the `LOG EVENT` destination and the reference the client receives.
+  4. What is logged and where: the error record fields, the logging destination (`LOG EVENT` by default, or the target the user named, such as an audit queue or a database) and the reference the client receives.
 - State every assumption the user must configure, such as `BOTHRESH`, `BOQNAME` and transaction modes.
 - When you create or change an MQ flow, give the MQSC script path and the `runmqsc` command to run before the first deployment. Not needed for a review or an ESQL or JavaCompute change that leaves the queues unchanged.
