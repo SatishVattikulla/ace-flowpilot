@@ -49,9 +49,11 @@ Read the file for every transport the flow reads from **or writes to**, not only
 - `VALUES` supplies the message inserts. The supplied messages cater for eight inserts. Use short, readable values, because they appear in logs and in the ExceptionList.
 - In the ExceptionList, find your values by content, not by position: do not assume your first `VALUES` entry is `Insert[1]`.
 - Do not invent other catalogs or message numbers outside the user range unless the user provides a custom catalog.
+- For a business or validation error, set `Environment.Error.clientMessage` to a client-safe reason, such as "orderId is required.", before `THROW USER EXCEPTION`, for every input type. Environment survives the exception, so the common error handler uses this text in the HTTP reply, the MQ `errorReason` and the log.
 
 ```esql
 IF COALESCE(FIELDVALUE(InputRoot.JSON.Data.orderId), '') = '' THEN
+    SET Environment.Error.clientMessage = 'orderId is required.';
     THROW USER EXCEPTION SEVERITY 3 MESSAGE 2951 VALUES('Validation failed', 'orderId is missing');
 END IF;
 ```
@@ -141,9 +143,9 @@ Every catch path uses one reusable error handler, so all flows log and report er
   - A shared library must be deployed with or before the applications that reference it, so tell the user to include it in the same BAR file.
 - **What the subflow does, in this order:**
   1. **Creates the error reference first.** Use a business key carried in Environment if there is one, otherwise `UUIDASCHAR`. The log, the reply and any error message must all carry this same reference.
-  2. **Builds the error record** in `Environment.Error`: the reference, flow name (the `MessageFlowLabel` broker property, never a hardcoded name, because the subflow is shared), failing node (`Label`), error `Number`, root cause text with inserts (read as described in the ExceptionList section), a timestamp and a `retryable` flag (see the MQ rules).
+  2. **Builds the error record** in `Environment.Error`: the reference, flow name (the `MessageFlowLabel` broker property, written in ESQL as `SET vFlowName = MessageFlowLabel;`, never a hardcoded name; in the shared subflow it returns the calling flow's name, while `InputProperties.MessageFlowLabel` is empty), failing node (`Label`), error `Number`, root cause text with inserts (read as described in the ExceptionList section), a timestamp and a `retryable` flag (see the MQ rules).
      - A parse error (a `ParserException` in the ExceptionList) uses the error code `INVALID_FORMAT` for every input type. Do not name a format such as JSON in the code or the message, because the handler is shared by JSON, XML and other inputs.
-  3. **Logs the record** with `LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(...)`, which writes to the integration server's event log, where operations and monitoring tools collect it. Put the reference in the first insert. The supplied messages 2951 to 2999 cater for up to ten inserts. A Log node (activity log) can be added when the user asks for it.
+  3. **Logs the record** with `LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(...)`, which writes to the integration server's event log, where operations and monitoring tools collect it. Put the reference in the first insert, and log the client-safe reason as well as the root cause text, for example `VALUES(reference, flow name, error code, reason, failing node, root cause)`. For a validation error the root cause text is only "User generated exception", and for an input with no reply and no message properties, such as File, the log entry is the only place the reason is recorded. The supplied messages 2951 to 2999 cater for up to ten inserts. A Log node (activity log) can be added when the user asks for it.
   4. **Builds the output for the input type.** The handler must work for every input node, so it must not assume HTTP. Check `EXISTS(InputRoot.HTTPInputHeader[])`:
      - **HTTP input:** build the client reply, as defined in [HTTP client reply](error-handling-http.md#http-client-reply).
      - **Any other input, such as MQ or File:** do not build a reply. Copy the original message unchanged with `SET OutputRoot = InputRoot;`, and copy the LocalEnvironment with `SET OutputLocalEnvironment = InputLocalEnvironment;`, because it carries values the output node needs, such as the input file name. Then add the error details for the transport: for MQ as message properties, as defined in [MQ error queue message](error-handling-mq.md#mq-error-queue-message); for File in the error file name, as defined in [File error output](error-handling-file.md#file-error-output). Do not set a status code or HTTP headers.
@@ -169,7 +171,7 @@ Check these before finishing, when the user asked for error handling. Then check
 - A Compute node `Transaction` property is `Commit` only when the user asked for database work to survive a flow rollback.
 - Catch paths use the common error handler subflow: an existing `CommonErrorHandling` library is reused, not duplicated.
 - The error reference is created before logging, and the same reference appears in the log, the reply and any error message.
-- Every handled error is logged with `LOG EVENT` (or a Log node) with the reference, flow name, failing node, error number and root cause text.
+- Every handled error is logged with `LOG EVENT` (or a Log node) with the reference, flow name (from `MessageFlowLabel`, never empty), failing node, error number, client-safe reason and root cause text.
 - No Trace node is used as the error log. A Trace node added for diagnosis is flagged for removal before production.
 
 ## Related files

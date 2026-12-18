@@ -16,7 +16,7 @@ Source: [HTTPInput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=no
 
 ### HTTP client reply
 When the common error handler receives HTTP input, it builds a safe, meaningful reply:
-- For a business or validation error, the code that raises it sets `Environment.Error.clientMessage` to a client-safe text before `THROW USER EXCEPTION`. Environment survives the exception, so the handler uses that text and status 400.
+- For a business or validation error, use status 400 and the `Environment.Error.clientMessage` text that the raising code set, as defined in [ESQL: raising errors](error-handling-rules.md#esql-raising-errors).
 - For a `ParserException` (detect it while walking the ExceptionList with `FIELDNAME(ex) = 'ParserException'`), use the error code `INVALID_FORMAT`, the message "The request body is not valid" and status 400. Do not name a format such as JSON in the code or the message, because the handler is shared by JSON, XML and other inputs.
 - Validate numeric input before using it: `CAST(FIELDVALUE(x) AS DECIMAL DEFAULT NULL)`, and raise a validation error when the result is NULL, so a value such as "abc" returns 400, not 500.
 - The Compute node in the subflow sets `OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode`, so it must have `computeMode="destinationAndMessage"`. Without it the status code is ignored and the client receives 200.
