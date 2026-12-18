@@ -31,7 +31,7 @@ Use these exact property names and values in the `.msgflow` file. A wrong name o
 - Without an MQMD the output message has no `MQSTR` format. A JMS application then receives a `BytesMessage`, and `((TextMessage) msg).getText()` fails with `ClassCastException`. Receivers that ask MQ to convert the message also get unconverted bytes.
 
 ### MQ queue definitions
-- Every MQ flow includes an MQSC script in the application project, named `mqsc/<application name>.mqsc`. It defines every queue that any node in the flow reads or writes: input, output, error and backout queues. The queue names must match the node properties exactly.
+- When you create or change an MQ flow, include an MQSC script in the application project, named `mqsc/<application name>.mqsc`. It defines every queue that any node in the flow reads or writes: input, output, error and backout queues. The queue names must match the node properties exactly.
 - Define the input queue with `BOTHRESH` and `BOQNAME`. Use the values the user gives. Otherwise use `BOTHRESH(2)` and `BOQNAME('<input queue>.BACKOUT')`, and state the assumption.
 - In the response, give the script path and tell the user to run it with `runmqsc <queue manager> < <script>` before the first deployment. A flow that writes to a queue that does not exist rolls back, and the message ends up on the backout or dead-letter queue.
 
