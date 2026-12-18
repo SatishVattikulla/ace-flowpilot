@@ -59,6 +59,10 @@ Use these exact property names and values in the `.msgflow` file. A wrong name o
 - `transactionMode` values are `automatic`, `yes` and `no`. The default is `yes` on MQ Input and `automatic` on MQ Output.
 - Property values in the `.msgflow` file are lower case, even where the Toolkit shows them capitalized.
 
+### MQ output message headers
+- When a Compute node builds a new body for an MQ Output node, first copy the headers: `SET OutputRoot.Properties = InputRoot.Properties;` and `SET OutputRoot.MQMD = InputRoot.MQMD;`, or call `CopyMessageHeaders()` (see [ESQL considerations for use of CopyMessageHeaders()](esql-guidelines.md#esql-considerations-for-use-of-copymessageheaders-and-copyentiremessage)). Then create the body.
+- Without an MQMD the output message has no `MQSTR` format. A JMS application then receives a `BytesMessage`, and `((TextMessage) msg).getText()` fails with `ClassCastException`. Receivers that ask MQ to convert the message also get unconverted bytes.
+
 ### MQ queue definitions
 - Every MQ flow includes an MQSC script in the application project, named `mqsc/<application name>.mqsc`. It defines every queue that any node in the flow reads or writes: input, output, error and backout queues. The queue names must match the node properties exactly.
 - Define the input queue with `BOTHRESH` and `BOQNAME`. Use the values the user gives. Otherwise use `BOTHRESH(2)` and `BOQNAME('<input queue>.BACKOUT')`, and state the assumption.

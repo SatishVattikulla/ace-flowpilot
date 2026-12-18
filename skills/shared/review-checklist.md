@@ -60,6 +60,7 @@ Only when the user asked for error handling:
 - MQ flows include an MQSC script that defines every queue named in the flow (input, output, error, backout), with `BOTHRESH` and `BOQNAME` on the input queue.
 - MQ nodes connect with `destinationQueueManagerName`, and every MQ property uses a valid lower-case value, for example `persistenceMode` is `automatic`, `yes`, `no` or `asQdef`.
 - The MQ error queue receives the original message unchanged, with `errorReference`, `errorCode` and `errorReason` in MQRFH2 `usr` properties, and no HTTP headers. `errorReason` states the actual problem, such as the validation message, not a generic text.
+- A Compute node that builds a new body for MQ output copies `Properties` and `MQMD` from the input first, so the output keeps the `MQSTR` format and JMS receivers get a `TextMessage`.
 - The common error handler builds an HTTP reply only for HTTP input, so it can be reused by MQ, File and other flows.
 - MQ input flows that must not lose messages use `Transaction mode` `Yes`, not `Automatic` or `No`.
 - A Compute node `Transaction` property is `Commit` only when the user asked for database work to survive a flow rollback.

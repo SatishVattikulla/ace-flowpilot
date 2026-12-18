@@ -28,6 +28,7 @@ description: Use when the user wants to add, fix or review error handling in IBM
 - For MQ flows:
   - Create an MQSC script that defines every queue the flow uses, with `BOTHRESH` and `BOQNAME` on the input queue, as defined in [MQ queue definitions](../shared/error-handling-rules.md#mq-queue-definitions).
   - Use the exact MQ node property names and values in [MQ node properties](../shared/error-handling-rules.md#mq-node-properties). Connect with `destinationQueueManagerName`, not `queueManagerName`.
+  - When a Compute node builds a new body for MQ output, copy `Properties` and `MQMD` from the input first, as defined in [MQ output message headers](../shared/error-handling-rules.md#mq-output-message-headers).
   - Put the original message unchanged on the error queue, with the reference and reason in MQRFH2 `usr` properties, as defined in [MQ error queue message](../shared/error-handling-rules.md#mq-error-queue-message).
 - For HTTP input flows, every catch path must end in an HTTP Reply node with an explicit status code and must not expose internal error details.
 - User message numbers are 2951 to 2999 for ESQL `THROW` and 3001 to 3049 for the Throw node. Do not invent message catalogs, other message numbers, node properties or terminal names.
