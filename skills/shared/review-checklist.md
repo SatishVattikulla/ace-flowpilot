@@ -52,7 +52,7 @@ Always:
 - No `catch` or `failure` path that ends silently. A path that was added logs the error and then rethrows or delivers it.
 - Transaction and error-related node properties keep their defaults unless the user asked to change them.
 
-When the user asked for error handling, also apply the review checklist at the end of [`skills/shared/error-handling-rules.md`](error-handling-rules.md) and of the input-specific file for each input node in the flow.
+When the user asked for error handling, also apply the review checklist at the end of [`skills/shared/error-handling-rules.md`](error-handling-rules.md) and of the file for every transport the flow reads from or writes to.
 
 ### Simplicity
 - The flow topology is the minimum required to satisfy the request. Do not add Compute nodes, ESQL files, or transformation logic unless the user explicitly asked for transformation. A direct wire from Input to Reply is correct for a pass-through or echo pattern.

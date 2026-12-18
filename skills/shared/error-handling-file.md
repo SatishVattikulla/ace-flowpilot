@@ -1,7 +1,7 @@
-# ACE Error Handling Rules: File Input
+# ACE Error Handling Rules: File
 
 ## Purpose
-Rules for error handling in flows that read files with a File Input node. Apply it together with [`skills/shared/error-handling-rules.md`](error-handling-rules.md), which defines the common error handler and the rules for every flow.
+Rules for error handling in flows that read files with a File Input node or write them with a File Output node. Apply it together with [`skills/shared/error-handling-rules.md`](error-handling-rules.md), which defines the common error handler and the rules for every flow.
 
 ## File input flows
 ### File node properties

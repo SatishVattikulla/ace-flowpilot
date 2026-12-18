@@ -1,4 +1,4 @@
-# ACE Error Handling Rules: MQ Input
+# ACE Error Handling Rules: MQ
 
 ## Purpose
 Rules for error handling in flows that read from or write to IBM MQ. Apply it together with [`skills/shared/error-handling-rules.md`](error-handling-rules.md), which defines the common error handler and the rules for every flow.

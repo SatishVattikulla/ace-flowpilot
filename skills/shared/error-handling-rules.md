@@ -13,7 +13,7 @@ Apply these runtime facts when designing or reviewing a flow. Do not contradict 
 - If a node's `failure` terminal is not wired, the failure is turned into an exception and control returns to the **closest upstream node that can process it**: a Try Catch node, an AggregateReply node or the input node. It does not go to the `failure` terminal of an upstream node.
 - A `catch` terminal only receives exceptions thrown by nodes **downstream** of it.
 - If an input node's `catch` terminal is wired and the catch flow completes without throwing, the transaction is **not** rolled back. It is committed. Rollback happens only when the catch flow throws.
-- If neither `failure` nor `catch` is wired on an input node, the node applies its own default processing, which differs by node type (see the MQ and HTTP sections).
+- If neither `failure` nor `catch` is wired on an input node, the node applies its own default processing, which differs by node type (see the MQ and HTTP files).
 - When an exception returns control to a catch flow, the Root (message) tree and LocalEnvironment are restored to what they were at that node. Environment changes are kept, so Environment is the place to carry error context (for example a business key) into a catch flow. See the Environment guidance in [`skills/shared/esql-guidelines.md`](esql-guidelines.md).
 - On a Try Catch node `catch` path, the message tree is the one the Try Catch node originally received. Changes made in the try flow are not present.
 - Database updates made in the try flow are committed or rolled back according to the node's transaction setting, not by the Try Catch node. If they were committed, the catch flow must undo them when that matters.
@@ -36,11 +36,11 @@ Source: [Handling errors in message flows](https://www.ibm.com/docs/en/app-conne
 - Keep the catch flow simple. An exception inside the catch flow causes a rollback, so it must not call the same backend that just failed.
 - Use a Throw node (`ComIbmThrow.msgnode`) to raise a business error from flow logic without code. Its default message number is 3001, and 3001 to 3049 are reserved for user messages in the default catalog. Source: [Throw node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-throw-node)
 
-## Input-specific rules
-Read only the file for each input node type the flow uses. Each file ends with its own review checklist.
-- MQ Input: [`skills/shared/error-handling-mq.md`](error-handling-mq.md)
-- File Input: [`skills/shared/error-handling-file.md`](error-handling-file.md)
-- HTTP Input: [`skills/shared/error-handling-http.md`](error-handling-http.md)
+## Transport-specific rules
+Read the file for every transport the flow reads from **or writes to**, not only its input node. For example, a flow with an HTTP Input node and an MQ Output node needs both the HTTP and the MQ file. Do not read the others. Each file ends with its own review checklist.
+- MQ (MQ Input or MQ Output nodes): [`skills/shared/error-handling-mq.md`](error-handling-mq.md)
+- File (File Input or File Output nodes): [`skills/shared/error-handling-file.md`](error-handling-file.md)
+- HTTP (HTTP Input and HTTP Reply nodes): [`skills/shared/error-handling-http.md`](error-handling-http.md)
 
 ## ESQL: raising errors
 - Use `THROW USER EXCEPTION` for business and validation errors. The clause order is `SEVERITY`, `CATALOG`, `MESSAGE`, `VALUES`.
@@ -129,6 +129,11 @@ Every catch path uses one reusable error handler, so all flows log and report er
 
 - **Reuse first.** If the workspace already has a `CommonErrorHandling` shared library with a `CommonErrorHandler.subflow`, reference it and do not create another one.
 - **Check before you reuse.** Read the existing handler's ESQL. It must support the new flow's input type, as step 4 describes. If it always builds an HTTP reply, for example because it was created for an HTTP flow, update the shared handler so it branches on the input type. Keep its HTTP behaviour unchanged, and do not create a second handler.
+- **One handler, every transport.** The handler is shared by every flow that references it, so its full contract is listed here, even when you only read one transport file:
+  - Every input: the reference, the error record, the `LOG EVENT` entry and `INVALID_FORMAT` for parse errors (steps 1 to 3).
+  - HTTP input: build the client reply, as defined in [HTTP client reply](error-handling-http.md#http-client-reply).
+  - Any other input: copy the message and the LocalEnvironment unchanged. MQ adds `errorReference`, `errorCode` and `errorReason` in MQRFH2 `usr` properties, as defined in [MQ error queue message](error-handling-mq.md#mq-error-queue-message). File sets the error file name to `<reference>_<original file name>`, as defined in [File error output](error-handling-file.md#file-error-output).
+  - When you change the handler for one transport, never remove or change the branch of another transport. Say in the response that the shared handler changed, and that every flow that references it must be redeployed and retested.
 - **Otherwise create it once:**
   - Put it in a shared library project named `CommonErrorHandling` when more than one application will use it. Otherwise put it inside the application. Even for a single flow, the catch path goes to this subflow, never to a one-off Compute node.
   - Place the subflow in a named broker schema, for example `common/error`, never in the default schema. A subflow in a shared library must not be in the default schema.
@@ -155,7 +160,7 @@ Every catch path uses one reusable error handler, so all flows log and report er
 Source: [LOG statement](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=statements-log-statement), [Shared libraries](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=libraries-shared), [Log node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-log-node), [Trace node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-trace-node), [Enabling the exception log](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=flows-enabling-exception-log)
 
 ## Review checklist
-Check these before finishing, when the user asked for error handling. Then check the list in the input-specific file.
+Check these before finishing, when the user asked for error handling. Then check the list in the file for each transport the flow uses.
 - Every input node has a deliberate error strategy: its `catch` terminal is wired to an error handler, or the response states why the node default is acceptable.
 - Every catch flow either handles the error (log, deliver, commit) or rethrows it (log, throw, roll back).
 - `THROW USER EXCEPTION` uses `SEVERITY 3` and a message number in the user range 2951 to 2999 unless the user provided a custom catalog. A Throw node uses a message number in the range 3001 to 3049.

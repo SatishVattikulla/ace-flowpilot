@@ -16,7 +16,7 @@ description: Use when the user wants to add, fix or review error handling in IBM
 ## Required reading order
 1. [`skills/shared/skill-composition.md`](../shared/skill-composition.md)
 2. [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md)
-3. Only the input-specific file for each input node type in the flow: [`error-handling-mq.md`](../shared/error-handling-mq.md) for MQ Input, [`error-handling-file.md`](../shared/error-handling-file.md) for File Input, [`error-handling-http.md`](../shared/error-handling-http.md) for HTTP Input. Do not read the others.
+3. The file for every transport the flow reads from **or writes to**, not only its input node: [`error-handling-mq.md`](../shared/error-handling-mq.md) for MQ Input or MQ Output, [`error-handling-file.md`](../shared/error-handling-file.md) for File Input or File Output, [`error-handling-http.md`](../shared/error-handling-http.md) for HTTP Input. A flow with HTTP Input and MQ Output needs both the HTTP and the MQ file. Do not read the others.
 4. [`skills/shared/node-types.md`](../shared/node-types.md)
 5. [`skills/shared/review-checklist.md`](../shared/review-checklist.md)
 
@@ -26,7 +26,7 @@ description: Use when the user wants to add, fix or review error handling in IBM
 - Every catch path uses the common error handler defined in [`skills/shared/error-handling-rules.md`](../shared/error-handling-rules.md#common-error-handler). Reuse an existing `CommonErrorHandling` library; create it only if none exists. Never use a Trace node as the error log.
 - Never generate empty ESQL handlers or Java `catch` blocks that swallow exceptions.
 - The common error handler must work for every input type. It builds an HTTP reply only for HTTP input. Before reusing an existing handler, check that it does this, and update it if it does not.
-- Apply the input-specific rules for every input node in the flow, including its node property values and its review checklist. They cover the MQ queue script, backout, error queue and output headers, the File error directory, and the HTTP reply.
+- Apply the transport-specific rules for every transport the flow reads from or writes to, including its node property values and its review checklist. They cover the MQ queue script, backout, error queue and output headers, the File error directory, and the HTTP reply.
 - The common error handler copies the LocalEnvironment as well as the message for non-HTTP input, and uses the error code `INVALID_FORMAT` for parse errors in any format.
 - User message numbers are 2951 to 2999 for ESQL `THROW` and 3001 to 3049 for the Throw node. Do not invent message catalogs, other message numbers, node properties or terminal names.
 - Use [`skills/ace-message-flow/SKILL.md`](../ace-message-flow/SKILL.md) or [`skills/ace-subflow/SKILL.md`](../ace-subflow/SKILL.md) for the `.msgflow` or `.subflow` structure, and [`skills/ace-esql/SKILL.md`](../ace-esql/SKILL.md) or [`skills/ace-java-compute/SKILL.md`](../ace-java-compute/SKILL.md) for the code.
