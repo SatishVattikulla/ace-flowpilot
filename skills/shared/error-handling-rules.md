@@ -75,6 +75,20 @@ Use these exact property names and values in the `.msgflow` file. A wrong name o
 
 Source: [MQInput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-mqinput-node), [MQOutput node](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=nodes-mqoutput-node), [Handling MQInput node errors](https://www.ibm.com/docs/en/app-connect/13.0.x?topic=flows-handling-mqinput-node-errors)
 
+## File input flows
+### File node properties
+Use these exact values in the `.msgflow` file.
+- File Input `failedFileAction`: `moveToBackout` (default), `delete` or `moveToBackoutWithTimestamp`. `noAction` is a File Output value, not a File Input value.
+- File Input `processedFileAction`: `delete` (default), `moveToArchive` or `moveToArchiveWithTimestamp`.
+- File Input and File Output `transactionMode`: `yes` or `no`.
+- File Output `outputMode`: `createOrReplace` (default), `create`, `append`, `archiveAndReplace` or `archiveAndReplaceWithTimestamp`.
+
+### File error output
+- Wire the File Input `catch` terminal to the common error handler, then to a File Output node that writes to the error directory. Use the directory the user names; otherwise state an assumed directory, such as an `error` folder next to the input folder.
+- The error file is the original file unchanged, so it can be fixed and dropped into the input folder again. The handler copies the message and the LocalEnvironment, as step 4 of the [Common error handler](#common-error-handler) describes.
+- The error file name carries the reference: the handler sets `OutputLocalEnvironment.Destination.File.Name` to `<reference>_<original file name>`, for example `ERR-44fc..._order.xml`, so support can find the matching log entry. Leave the error File Output's `requestNameLocation` at its default, `$LocalEnvironment/Destination/File/Name`.
+- Without a file name the File Output node fails (`BIP3325E`), the error path fails, and the input file stays in the `mqsitransitin` folder instead of reaching the error directory.
+
 ## HTTP input flows
 - The HTTP Input `failure` terminal receives messages that fail validation. The `catch` terminal receives exceptions thrown downstream. The `HTTP Timeout` terminal is used only when the integration server uses the embedded HTTP listener; the nodes wired to it must include an HTTP Reply node.
 - If a downstream exception is not caught and returns to the HTTP Input node, the node returns an error reply built from the exception in the format set by its `Fault format` property (SOAP 1.1 by default; SOAP 1.2, HTML and JSON are also available).
@@ -184,11 +198,11 @@ Every catch path uses one reusable error handler, so all flows log and report er
   3. **Logs the record** with `LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(...)`, which writes to the integration server's event log, where operations and monitoring tools collect it. Put the reference in the first insert. The supplied messages 2951 to 2999 cater for up to ten inserts. A Log node (activity log) can be added when the user asks for it.
   4. **Builds the output for the input type.** The handler must work for every input node, so it must not assume HTTP. Check `EXISTS(InputRoot.HTTPInputHeader[])`:
      - **HTTP input:** build the client reply, as described in the points below.
-     - **Any other input, such as MQ:** do not build a reply. Copy the original message unchanged with `SET OutputRoot = InputRoot;` and add the error details as message properties, as defined in [MQ error queue message](#mq-error-queue-message). Do not set a status code or HTTP headers.
+     - **Any other input, such as MQ or File:** do not build a reply. Copy the original message unchanged with `SET OutputRoot = InputRoot;`, and copy the LocalEnvironment with `SET OutputLocalEnvironment = InputLocalEnvironment;`, because it carries values the output node needs, such as the input file name. Then add the error details for the transport: for MQ as message properties, as defined in [MQ error queue message](#mq-error-queue-message); for File in the error file name, as defined in [File error output](#file-error-output). Do not set a status code or HTTP headers.
 
      **The HTTP client reply** is a safe, meaningful message:
      - For a business or validation error, the code that raises it sets `Environment.Error.clientMessage` to a client-safe text before `THROW USER EXCEPTION`. Environment survives the exception, so the handler uses that text and status 400.
-     - For a `ParserException` (detect it while walking the ExceptionList with `FIELDNAME(ex) = 'ParserException'`), use "The request body is not valid" and status 400.
+     - For a `ParserException` (detect it while walking the ExceptionList with `FIELDNAME(ex) = 'ParserException'`), use the error code `INVALID_FORMAT`, the message "The request body is not valid" and status 400. Do not name a format such as JSON in the code or the message, because the handler is shared by JSON, XML and other inputs.
      - Validate numeric input before using it: `CAST(FIELDVALUE(x) AS DECIMAL DEFAULT NULL)`, and raise a validation error when the result is NULL, so a value such as "abc" returns 400, not 500.
      - The Compute node in the subflow sets `OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode`, so it must have `computeMode="destinationAndMessage"`. Without it the status code is ignored and the client receives 200.
      - For anything else, use a generic message and status 500.
@@ -196,6 +210,7 @@ Every catch path uses one reusable error handler, so all flows log and report er
   5. **Ends at its Output terminal.** The parent flow decides the outcome:
      - HTTP: wire it to an HTTP Reply node that returns the status code and a JSON body with `status`, `errorCode`, `message` and `reference`.
      - MQ, non-retryable: wire it to the error queue MQ Output node, then commit. Use the error queue the user names; otherwise state an assumed name such as `<input queue>.ERROR`, and define it in the MQSC script described in [MQ queue definitions](#mq-queue-definitions). Never put errors on the business output queue.
+     - File: wire it to the error File Output node, as defined in [File error output](#file-error-output).
      - MQ, retryable: wire it to a Throw node, so the transaction rolls back and backout applies.
 - **Optional central sink.** If the user names one, also send the error record to an error queue, a topic or a central error service. Do not invent a destination.
 - Do not log full payloads that may contain personal or confidential data unless the user asks for it. For MQ, put the original message unchanged on the error queue, as defined in [MQ error queue message](#mq-error-queue-message), so it can be replayed after the fix.

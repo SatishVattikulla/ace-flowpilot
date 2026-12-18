@@ -30,6 +30,10 @@ description: Use when the user wants to add, fix or review error handling in IBM
   - Use the exact MQ node property names and values in [MQ node properties](../shared/error-handling-rules.md#mq-node-properties). Connect with `destinationQueueManagerName`, not `queueManagerName`.
   - When a Compute node builds a new body for MQ output, copy `Properties` and `MQMD` from the input first, as defined in [MQ output message headers](../shared/error-handling-rules.md#mq-output-message-headers).
   - Put the original message unchanged on the error queue, with the reference and reason in MQRFH2 `usr` properties, as defined in [MQ error queue message](../shared/error-handling-rules.md#mq-error-queue-message).
+- For File flows:
+  - Use the exact File node property values in [File node properties](../shared/error-handling-rules.md#file-node-properties). File Input `failedFileAction` is `moveToBackout`, `delete` or `moveToBackoutWithTimestamp`.
+  - Write the original file unchanged to an error directory, named `<reference>_<original file name>`, as defined in [File error output](../shared/error-handling-rules.md#file-error-output).
+- The common error handler copies the LocalEnvironment as well as the message for non-HTTP input, and uses the error code `INVALID_FORMAT` for parse errors in any format.
 - For HTTP input flows, every catch path must end in an HTTP Reply node with an explicit status code and must not expose internal error details.
 - User message numbers are 2951 to 2999 for ESQL `THROW` and 3001 to 3049 for the Throw node. Do not invent message catalogs, other message numbers, node properties or terminal names.
 - Use [`skills/ace-message-flow/SKILL.md`](../ace-message-flow/SKILL.md) or [`skills/ace-subflow/SKILL.md`](../ace-subflow/SKILL.md) for the `.msgflow` or `.subflow` structure, and [`skills/ace-esql/SKILL.md`](../ace-esql/SKILL.md) or [`skills/ace-java-compute/SKILL.md`](../ace-java-compute/SKILL.md) for the code.
